@@ -6,6 +6,8 @@ use Cake\Console\CommandInterface;
 use Cake\Console\ConsoleIo;
 use Cake\View\Exception\MissingTemplateException;
 use Crustum\Audit\Command\DiagnosticCommand;
+use Crustum\Audit\Contract\FixableInterface;
+use Crustum\Audit\Diagnostic;
 use Crustum\Audit\Result\Status;
 use TestApp\Diagnostic\GeneratedFixableDiagnostic;
 use TestApp\Diagnostic\GeneratedStandardDiagnostic;
@@ -25,14 +27,14 @@ it('requires a diagnostic name', function (): void {
     $command = new DiagnosticCommand();
     $io = $this->createMock(ConsoleIo::class);
     $io->expects($this->once())
-        ->method('err')
+        ->method('error')
         ->with($this->stringContains('You must provide a diagnostic name'));
     $io->expects($this->once())->method('out');
 
     $args = $this->createMock(Arguments::class);
-    $args->method('getArgumentAt')->with(0)->willReturn(null);
+    $args->expects($this->once())->method('getArgumentAt')->with(0)->willReturn(null);
 
-    expect($command->execute($args, $io))->toBe(CommandInterface::CODE_ERROR);
+    expect(executeCommand($command, $args, $io))->toBe(CommandInterface::CODE_ERROR);
 });
 
 it('generates a standard diagnostic class', function (): void {
@@ -42,16 +44,18 @@ it('generates a standard diagnostic class', function (): void {
     $io = $this->createMock(ConsoleIo::class);
     $args = $this->createMock(Arguments::class);
     $args->method('getOption')->willReturn(null);
+    $command->setArgs($args);
+    $command->setIo($io);
 
     try {
-        $content = $command->getContent('HorizonIsRunning', $args, $io, false);
+        $content = $command->getContent('HorizonIsRunning', false);
     } catch (MissingTemplateException $missingTemplateException) {
         $this->markTestSkipped('Template not available: ' . $missingTemplateException->getMessage());
     }
 
     expect($content)
         ->toBeString()
-        ->toContain('namespace Crustum\\Audit\\Diagnostic;')
+        ->toContain('namespace ' . Diagnostic::class . ';')
         ->toContain('class HorizonIsRunning extends Diagnostic')
         ->toContain('public function check(): DiagnosticResult')
         ->not->toContain('FixableInterface');
@@ -64,16 +68,18 @@ it('generates a fixable diagnostic class', function (): void {
     $io = $this->createMock(ConsoleIo::class);
     $args = $this->createMock(Arguments::class);
     $args->method('getOption')->willReturn(null);
+    $command->setArgs($args);
+    $command->setIo($io);
 
     try {
-        $content = $command->getContent('HorizonIsRunning', $args, $io, true);
+        $content = $command->getContent('HorizonIsRunning', true);
     } catch (MissingTemplateException $missingTemplateException) {
         $this->markTestSkipped('Template not available: ' . $missingTemplateException->getMessage());
     }
 
     expect($content)
         ->toBeString()
-        ->toContain('use Crustum\\Audit\\Contract\\FixableInterface;')
+        ->toContain('use ' . FixableInterface::class . ';')
         ->toContain('class HorizonIsRunning extends Diagnostic implements FixableInterface')
         ->toContain('->fixable()')
         ->toContain('public function fix(DiagnosticResult $result, ?string $option = null): FixResult');
@@ -95,7 +101,7 @@ it('generates a diagnostic that runs', function (): void {
     });
 
     $args = $this->createMock(Arguments::class);
-    $args->method('getArgumentAt')->with(0)->willReturn('GeneratedStandardDiagnostic');
+    $args->expects($this->once())->method('getArgumentAt')->with(0)->willReturn('GeneratedStandardDiagnostic');
     $args->method('getOption')->willReturnCallback(fn(string $key): ?bool => match ($key) {
         'fixable' => false,
         'force' => true,
@@ -103,7 +109,7 @@ it('generates a diagnostic that runs', function (): void {
         default => null,
     });
 
-    expect($command->execute($args, $io))->toBe(CommandInterface::CODE_SUCCESS);
+    expect(executeCommand($command, $args, $io))->toBe(CommandInterface::CODE_SUCCESS);
 
     $path = APP . 'Diagnostic' . DS . 'GeneratedStandardDiagnostic.php';
     expect(is_file($path))->toBeTrue();
@@ -132,7 +138,7 @@ it('generates a fixable diagnostic that runs and fixes', function (): void {
     });
 
     $args = $this->createMock(Arguments::class);
-    $args->method('getArgumentAt')->with(0)->willReturn('GeneratedFixableDiagnostic');
+    $args->expects($this->once())->method('getArgumentAt')->with(0)->willReturn('GeneratedFixableDiagnostic');
     $args->method('getOption')->willReturnCallback(fn(string $key): ?bool => match ($key) {
         'fixable' => true,
         'force' => true,
@@ -140,7 +146,7 @@ it('generates a fixable diagnostic that runs and fixes', function (): void {
         default => null,
     });
 
-    expect($command->execute($args, $io))->toBe(CommandInterface::CODE_SUCCESS);
+    expect(executeCommand($command, $args, $io))->toBe(CommandInterface::CODE_SUCCESS);
 
     $path = APP . 'Diagnostic' . DS . 'GeneratedFixableDiagnostic.php';
     require_once $path;
